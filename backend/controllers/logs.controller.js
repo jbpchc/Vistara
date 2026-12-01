@@ -1,6 +1,6 @@
 'use strict';
 
-const { GatePass, Property, Resident, User, ActivityLog } = require('../models');
+const { GatePass, Property, Resident, User, ActivityLog, sequelize } = require('../models');
 const { Op } = require('sequelize');
 
 /**
@@ -24,7 +24,7 @@ const getLogs = async (req, res) => {
     const offset = (parseInt(page, 10) - 1) * parseInt(limit, 10);
     const where = {};
 
-    if (status) {
+    if (status && status !== 'all') {
       if (status.includes(',')) {
         where.status = { [Op.in]: status.split(',') };
       } else {
@@ -52,7 +52,13 @@ const getLogs = async (req, res) => {
     }
 
     if (search) {
-      where.guest_name = { [Op.like]: `%${search}%` };
+      // Visitor name or plate number ("NBC 4821" also matches "NBC4821")
+      const compact = String(search).replace(/\s+/g, '');
+      where[Op.or] = [
+        { guest_name: { [Op.like]: `%${search}%` } },
+        { plate_number: { [Op.like]: `%${search}%` } },
+        sequelize.where(sequelize.fn('REPLACE', sequelize.col('plate_number'), ' ', ''), { [Op.like]: `%${compact}%` }),
+      ];
     }
 
     const { count, rows } = await GatePass.findAndCountAll({

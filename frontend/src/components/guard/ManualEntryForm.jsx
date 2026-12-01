@@ -160,7 +160,7 @@ const ManualEntryForm = () => {
               <Label htmlFor="property-search" className="font-medium text-g-text">
                 Property Search <span className="text-g-danger">*</span>
               </Label>
-              <p className="text-xs text-g-text-2">Type Block number, Lot number, or Resident Name</p>
+              <p id="property-search-hint" className="text-xs text-g-text-2">Type the block and lot (B5 L12, Blk 5 Lot 12, 5-12) or the resident's name</p>
 
               <div className="relative">
                 <div className="absolute left-3 top-1/2 -translate-y-1/2 text-g-text-2">
@@ -169,7 +169,7 @@ const ManualEntryForm = () => {
                 <Input
                   id="property-search"
                   type="text"
-                  placeholder="e.g. Block 5, Lot 12, or Juan dela Cruz"
+                  placeholder="e.g. B5 L12, Block 5 Lot 12, or Juan Dela Cruz"
                   value={searchQuery}
                   onChange={(e) => {
                     setSearchQuery(e.target.value);
@@ -178,14 +178,16 @@ const ManualEntryForm = () => {
                   onFocus={() => searchResults.length > 0 && setShowDropdown(true)}
                   className="pl-10 pr-10 border-g-border-strong focus-visible:ring-green-700"
                   autoComplete="off"
+                  aria-describedby="property-search-hint"
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     onClick={handleClearSelection}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-g-text-2 hover:text-g-text transition-colors"
+                    aria-label="Clear property search"
+                    className="absolute right-1 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center rounded-lg text-g-text-2 hover:text-g-text transition-colors"
                   >
-                    <X className="w-4 h-4" />
+                    <X className="w-4 h-4" aria-hidden="true" />
                   </button>
                 )}
 
@@ -194,7 +196,7 @@ const ManualEntryForm = () => {
                   <div className="absolute z-50 w-full mt-1 rounded-xl border bg-g-surface shadow-xl max-h-72 overflow-y-auto animate-fade-in">
                     {searchResults.length === 0 ? (
                       <div className="px-4 py-6 text-center text-sm text-g-text-2">
-                        No properties found. Try a different search term.
+                        No property matches. Try the block and lot, e.g. B5 L12, or the resident's name.
                       </div>
                     ) : (
                       searchResults.map((prop) => (

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import { Users, Plus, Edit2, Trash2, Loader2, Search, X, Home, MapPin } from 'lucide-react';
 import api from '@/api/axios';
@@ -9,7 +10,9 @@ const ResidentsPage = () => {
   const { toast } = useToast();
   const [residents, setResidents] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
+  const [params] = useSearchParams();
+  const [search, setSearch] = useState(params.get('q') || '');
+  useEffect(() => { if (params.get('q') != null) setSearch(params.get('q')); }, [params]);
   
   // Modal State
   const [isModalOpen, setModalOpen] = useState(false);

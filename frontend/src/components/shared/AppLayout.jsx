@@ -10,6 +10,7 @@ import {
 import { format } from 'date-fns';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/api/axios';
+import GlobalSearch from '@/components/shared/GlobalSearch';
 
 /**
  * One design system, three deliberately different shells, matching the Figma frames:
@@ -204,9 +205,7 @@ const AdminShell = ({ children }) => {
   const now = useNow(30000);
   const online = useOnline();
   const loc = useLocation();
-  const navigate = useNavigate();
   const searchRef = useRef(null);
-  const [q, setQ] = useState('');
 
   // Jakob: "/" focuses search, like most admin tools
   useEffect(() => {
@@ -276,13 +275,7 @@ const AdminShell = ({ children }) => {
               <span className="font-semibold text-ink">{online ? 'Gate open' : 'Offline'}</span>
               <span className="text-ink-muted">· {counts.inside ?? '—'} inside · updated {format(now, 'h:mm a')}</span>
             </span>
-            <form role="search" onSubmit={(e) => { e.preventDefault(); navigate(`/guard/logs${q ? `?search=${encodeURIComponent(q)}` : ''}`); }}
-              className="hidden md:flex items-center gap-2 h-11 pl-4 pr-2 w-[260px] rounded-full border border-input bg-surface-card focus-within:ring-2 focus-within:ring-brand">
-              <Search className="w-4 h-4 text-ink-muted shrink-0" aria-hidden="true" />
-              <input ref={searchRef} value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search person, plate or pass"
-                placeholder="Search person, plate, pass…" className="flex-1 min-w-0 bg-transparent text-[14px] text-ink placeholder:text-ink-muted/70 focus:outline-none" />
-              <kbd className="h-7 min-w-[28px] px-2 rounded-lg bg-surface-subtle text-[13px] font-mono text-ink-muted flex items-center justify-center">/</kbd>
-            </form>
+            <GlobalSearch inputRef={searchRef} />
             <NewMenu />
             <Link to="/admin/notifications" aria-label="Notifications" className="relative w-11 h-11 rounded-full border border-line bg-surface-card flex items-center justify-center hover:bg-surface-subtle">
               <Bell className="w-5 h-5 text-ink" aria-hidden="true" />

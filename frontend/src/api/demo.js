@@ -8,6 +8,7 @@
 
 import { hubRoutes } from '@/api/demoHub';
 import { stableId, parsePassText } from '@/lib/passCode';
+import { propertyMatches } from '@/lib/propertyQuery';
 
 const uuid = () =>
   (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
@@ -190,16 +191,19 @@ const routes = [
     let rows = passes.filter((p) => p.scanned_at);
     if (status && status !== 'all') rows = rows.filter((p) => (status === 'checked_in' ? p.status === 'checked_in' : status === 'used' ? p.status === 'used' : true));
     if (date) rows = rows.filter((p) => ymd(new Date(p.scanned_at)) === date);
-    if (search) rows = rows.filter((p) => p.guest_name.toLowerCase().includes(search));
+    if (search) rows = rows.filter((p) => {
+      const prop = properties.find((x) => x.id === p.PropertyId);
+      const plate = (p.plate_number || '').toLowerCase().replace(/\s+/g, '');
+      return p.guest_name.toLowerCase().includes(search) || (plate && plate.includes(search.replace(/\s+/g, '')))
+        || (p.purpose || '').toLowerCase().includes(search)
+        || (prop && propertyMatches({ ...prop, residentName: residentOf(prop)?.full_name }, search));
+    });
     rows.sort((a, b) => (q.get('sort') === 'asc' ? 1 : -1) * (new Date(a.scanned_at) - new Date(b.scanned_at)));
     return [200, { success: true, total: rows.length, page, totalPages: Math.max(1, Math.ceil(rows.length / limit)), data: rows.slice((page - 1) * limit, page * limit).map(withProperty) }];
   }],
   ['get', /^\/properties\/search$/, (_, __, q) => {
-    const term = (q.get('q') || '').toLowerCase();
-    const data = properties.filter((p) => {
-      const r = residentOf(p);
-      return `${p.block} ${p.lot} blk ${p.block} lot ${p.lot} ${p.street} ${r?.full_name || ''}`.toLowerCase().includes(term);
-    }).slice(0, 10).map((p) => {
+    const term = q.get('q') || '';
+    const data = properties.filter((p) => propertyMatches({ ...p, residentName: residentOf(p)?.full_name }, term)).slice(0, 10).map((p) => {
       const r = residentOf(p); const u = r && userById(r.UserId);
       return { property_id: p.id, block: p.block, lot: p.lot, street: p.street, phase: p.phase, resident_id: r?.id, resident_name: r?.full_name, contact_number: r?.contact_number, username: u?.username };
     });

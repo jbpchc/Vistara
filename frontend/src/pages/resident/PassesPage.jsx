@@ -44,6 +44,8 @@ const ResidentPasses = () => {
   const [editForm, setEditForm] = useState({ guest_name: '', expected_date: '', purpose: '' });
   const [editingPassId, setEditingPassId] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
+  const [created, setCreated] = useState(null);   // the pass just made: shown until the resident moves on
+  const [confirmDup, setConfirmDup] = useState(null); // active pass for the same guest and date, if any
 
   useEffect(() => {
     fetchPasses();
@@ -86,16 +88,25 @@ const ResidentPasses = () => {
     if (!form.guest_name.trim()) return toast({ variant: 'destructive', description: 'Guest name is required.' });
     if (!form.expected_date) return toast({ variant: 'destructive', description: 'Expected date is required.' });
     if (!property?.id) return toast({ variant: 'destructive', description: 'No linked property found.' });
+    if (actionLoading) return; // one request at a time
+
+    // Same guest, same day, still active: ask before making a second pass.
+    const dup = passes.find((p) => p.status === 'active' && p.expected_date === form.expected_date
+      && (p.guest_name || '').trim().toLowerCase() === form.guest_name.trim().toLowerCase());
+    if (dup && confirmDup?.pass_id !== dup.pass_id) { setConfirmDup(dup); return; }
 
     setActionLoading(true);
     try {
-      await api.post('/qr/generate', {
+      const r = await api.post('/qr/generate', {
         property_id: property.id,
         guest_name: form.guest_name.trim(),
         expected_date: form.expected_date,
         purpose: form.purpose.trim() || 'Visit'
       });
-      toast({ variant: 'success', title: 'Success', description: 'Gate pass generated successfully!' });
+      const made = r.data?.data || { guest_name: form.guest_name.trim(), expected_date: form.expected_date };
+      toast({ variant: 'success', title: 'Pass created', description: `${made.guest_name} can now show the QR code at the gate.` });
+      setCreated(made);
+      setConfirmDup(null);
       setForm({ guest_name: '', expected_date: todayStr, purpose: '' });
       fetchPasses();
     } catch (err) {
@@ -167,7 +178,46 @@ const ResidentPasses = () => {
             <p className="text-[14px] text-ink-muted mt-1">Your guest shows the QR code at the gate.</p>
           </div>
 
+          {created ? (
+            <div role="status" aria-live="polite" className="rounded-2xl border border-status-ok/40 bg-status-ok-bg p-5 space-y-4">
+              <div className="flex items-start gap-3">
+                <CheckCircle className="w-6 h-6 text-status-ok shrink-0 mt-0.5" aria-hidden="true" />
+                <div>
+                  <p className="text-[17px] font-bold text-ink">Pass created</p>
+                  <p className="text-[15px] text-ink mt-1">
+                    <span className="font-semibold">{created.guest_name}</span> · {created.expected_date ? format(new Date(`${created.expected_date}T00:00:00`), 'MMM d, yyyy') : ''}
+                  </p>
+                  <p className="text-[14px] text-ink-muted mt-1">It is now under Active passes. Share the QR code so your guest can show it at the gate.</p>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={() => setSelectedPass(passes.find((p) => p.pass_id === created.pass_id) || created)}
+                  className="h-11 px-5 bg-brand hover:bg-brand/90 text-brand-on text-[15px] font-semibold rounded-full flex items-center gap-2"
+                >
+                  <QrCode className="w-4 h-4" aria-hidden="true" /> Show and share QR
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setCreated(null); setTimeout(() => document.getElementById('np-guest')?.focus(), 0); }}
+                  className="h-11 px-5 rounded-full border border-line text-[15px] font-semibold text-ink hover:bg-surface-subtle flex items-center gap-2"
+                >
+                  <Plus className="w-4 h-4" aria-hidden="true" /> Create another pass
+                </button>
+              </div>
+            </div>
+          ) : (
           <form onSubmit={handleCreatePass} className="space-y-5">
+            {confirmDup && (
+              <div role="alert" className="rounded-xl border border-status-warn/50 bg-status-warn-bg p-4 text-[14px] text-ink">
+                <p className="font-semibold">{confirmDup.guest_name} already has an active pass for this date.</p>
+                <p className="mt-1">Press <span className="font-semibold">Create pass</span> again to make a second one, or{' '}
+                  <button type="button" className="underline font-semibold" onClick={() => { setSelectedPass(confirmDup); setConfirmDup(null); }}>open the existing pass</button>.
+                </p>
+              </div>
+            )}
             <div>
               <label htmlFor="np-guest" className="block text-[14px] font-semibold text-ink mb-1.5">
                 Guest Full Name <span className="text-status-danger" aria-hidden="true">*</span>
@@ -178,7 +228,7 @@ const ResidentPasses = () => {
                 required
                 placeholder="e.g Maria De La Cruz"
                 value={form.guest_name}
-                onChange={e => setForm({...form, guest_name: e.target.value})}
+                onChange={e => { setForm({...form, guest_name: e.target.value}); setConfirmDup(null); }}
                 className="w-full h-11 px-3.5 bg-surface-card border border-input rounded-xl text-[15px] text-ink placeholder:text-ink-muted/70 focus:outline-none focus:ring-2 focus:ring-brand focus:border-brand transition-colors"
               />
             </div>
@@ -193,7 +243,7 @@ const ResidentPasses = () => {
                 required
                 min={todayStr}
                 value={form.expected_date}
-                onChange={e => setForm({...form, expected_date: e.target.value})}
+                onChange={e => { setForm({...form, expected_date: e.target.value}); setConfirmDup(null); }}
                 className="w-full h-11 px-3.5 bg-surface-card border border-input rounded-xl text-[15px] text-ink placeholder:text-ink-muted/70 focus:outline-none focus:ring-2 focus:ring-brand focus:border-brand transition-colors"
               />
             </div>
@@ -226,10 +276,11 @@ const ResidentPasses = () => {
                 disabled={actionLoading}
                 className="h-11 px-6 bg-brand hover:bg-brand/90 text-brand-on text-[15px] font-semibold rounded-full transition-colors active:scale-95 disabled:opacity-60 flex items-center justify-center min-w-[140px]"
               >
-                {actionLoading ? <Loader2 className="w-4 h-4 spin" /> : 'Create pass'}
+                {actionLoading ? <><Loader2 className="w-4 h-4 spin" aria-hidden="true" /><span className="sr-only">Creating pass…</span></> : 'Create pass'}
               </button>
             </div>
           </form>
+          )}
         </section>
 
         {/* ── Right Column: My Guest Passes List ──────────────────────────────── */}

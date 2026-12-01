@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Download, Plus, ClipboardCheck, CheckCircle2, Bell } from 'lucide-react';
 import { AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import api from '@/api/axios';
@@ -15,6 +15,16 @@ const csv = (name, rows) => {
   const body = rows.map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([body], { type: 'text/csv' })); a.download = name; a.click();
 };
+/* Global search lands here with ?q=…: start the page's search box with it, and follow later searches. */
+const useUrlQuery = () => {
+  const [params] = useSearchParams();
+  const fromUrl = params.get('q') || '';
+  const [q, setQ] = useState(fromUrl);
+  useEffect(() => { setQ(fromUrl); }, [fromUrl]);
+  return [q, setQ];
+};
+const compact = (v) => String(v || '').replace(/\s+/g, '').toLowerCase();
+
 const useSave = () => {
   const { toast } = useToast();
   return async (fn, ok) => {
@@ -29,7 +39,8 @@ const PASS_TONE = { active: 'success', inside: 'info', used: 'neutral', expired:
 export const VisitorPasses = () => {
   const { data, error, reload } = useResource('/hub/visitorPasses');
   const save = useSave();
-  const [tab, setTab] = useState('active'); const [q, setQ] = useState(''); const [sel, setSel] = useState(null);
+  const [q, setQ] = useUrlQuery();
+  const [tab, setTab] = useState(q ? 'all' : 'active'); const [sel, setSel] = useState(null);
   const rows = useFiltered(data, { tab, q, fields: ['guest', 'resident', 'property', 'code'] });
   return (
     <Page title="Visitor passes" subtitle="Every QR pass residents have created. Revoke a pass to stop its QR code from working."
@@ -255,8 +266,16 @@ const STICKER_TONE = { issued: 'success', pending: 'warning', expired: 'danger',
 export const Vehicles = () => {
   const { data, error, reload } = useResource('/hub/vehicles');
   const save = useSave();
-  const [view, setView] = useState('vehicles'); const [q, setQ] = useState(''); const [sel, setSel] = useState(null);
+  const [view, setView] = useState('vehicles'); const [q, setQ] = useUrlQuery(); const [sel, setSel] = useState(null);
   const rows = useFiltered(data, { q, fields: ['plate', 'make', 'owner', 'property', 'sticker'] });
+  // Opened from global search with an exact plate: show that vehicle and its owner straight away.
+  const [params] = useSearchParams();
+  const openPlate = params.get('plate');
+  useEffect(() => {
+    if (!openPlate || !data) return;
+    const hit = data.find((v) => compact(v.plate) === compact(openPlate));
+    if (hit) setSel(hit);
+  }, [openPlate, data]);
   const expSoon = data?.filter((v) => daysUntil(v.orcrExpiry) <= 30).length;
   const setSticker = async (stickerStatus, extra = {}) => {
     if (await save(() => api.patch(`/hub/vehicles/${sel.id}`, { stickerStatus, ...extra }), `Sticker ${stickerStatus}`)) { setSel(null); reload(); }

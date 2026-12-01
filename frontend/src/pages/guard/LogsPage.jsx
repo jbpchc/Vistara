@@ -54,11 +54,15 @@ const parseNotes = (log) => {
 const LogsPage = () => {
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
+  const urlSearch = searchParams.get('search') || '';
+  // Coming from the admin's global search: look across every day and status, not just today's log.
   const initialStatus = searchParams.get('status') || 'used,checked_in';
 
   const [logs, setLogs]         = useState([]);
   const [loading, setLoad]      = useState(true);
-  const [search, setSearch]     = useState('');
+  const [search, setSearch]     = useState(urlSearch);
+  const [allDays, setAllDays]   = useState(!!urlSearch);
+  useEffect(() => { setSearch(urlSearch); setAllDays(!!urlSearch); }, [urlSearch]);
   const [page, setPage]         = useState(1);
   const [totalPages, setTP]     = useState(1);
   const [total, setTotal]       = useState(0);
@@ -80,12 +84,14 @@ const LogsPage = () => {
 
   const handlePrevDay = () => {
     if (isFirstOfMonth) return;
+    setAllDays(false);
     setSelectedDate(d => { const nd = new Date(d); nd.setDate(nd.getDate() - 1); return nd; });
     setPage(1);
   };
 
   const handleNextDay = () => {
     if (isToday) return;
+    setAllDays(false);
     setSelectedDate(d => { const nd = new Date(d); nd.setDate(nd.getDate() + 1); return nd; });
     setPage(1);
   };
@@ -97,7 +103,7 @@ const LogsPage = () => {
       // Fetch both checked_in and used visitors for the logs by default, or specific status
       // Inside view lists everyone still inside, whatever day they entered.
       const params = new URLSearchParams({ page: p, limit: 20, sort: s, status: statusFilter });
-      if (!insideView) params.append('date', formattedDate);
+      if (!insideView && !(allDays && q.trim())) params.append('date', formattedDate);
       params.append('_t', new Date().getTime()); // Cache buster
       if (q.trim()) params.append('search', q.trim());
       const res = await api.get(`/logs?${params}`);
@@ -117,7 +123,7 @@ const LogsPage = () => {
     return () => clearTimeout(timer);
   }, [search]); // eslint-disable-line
 
-  useEffect(() => { fetch(); }, [page, selectedDate, sortOrder, statusFilter]); // eslint-disable-line
+  useEffect(() => { fetch(); }, [page, selectedDate, sortOrder, statusFilter, allDays]); // eslint-disable-line
 
   const handleSearch = e => { e.preventDefault(); };
 
@@ -270,7 +276,9 @@ const LogsPage = () => {
               {insideView ? 'Currently inside' : 'Gate log'}
             </h1>
             <p className="text-sm text-muted-foreground">
-              {insideView ? `${total} visitor${total === 1 ? '' : 's'} inside now · log their exit when they leave` : `${total} record${total === 1 ? '' : 's'} for this day · read-only`}
+              {insideView ? `${total} visitor${total === 1 ? '' : 's'} inside now · log their exit when they leave`
+                : allDays && search.trim() ? `${total} match${total === 1 ? '' : 'es'} for “${search.trim()}” across all days · read-only`
+                : `${total} record${total === 1 ? '' : 's'} for this day · read-only`}
             </p>
           </div>
         </div>
@@ -327,7 +335,8 @@ const LogsPage = () => {
             type="text"
             value={search}
             onChange={e => setSearch(e.target.value)}
-            placeholder="Search by visitor name…"
+            placeholder="Search visitor name or plate…"
+            aria-label="Search visitor name or plate"
             className="w-full h-11 pl-9 pr-3 border border-input rounded-lg text-sm text-foreground bg-card placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent"
           />
         </div>
