@@ -39,7 +39,8 @@ const ResidentPasses = () => {
   const [isEditOpen, setIsEditOpen] = useState(false);
   
   // Create / Edit Form State
-  const todayStr = new Date().toISOString().split('T')[0];
+  // Local date (Asia/Manila), not UTC: toISOString() would give yesterday between 12 AM and 8 AM.
+  const todayStr = format(new Date(), 'yyyy-MM-dd');
   const [form, setForm] = useState({ guest_name: '', expected_date: todayStr, purpose: '' });
   const [editForm, setEditForm] = useState({ guest_name: '', expected_date: '', purpose: '' });
   const [editingPassId, setEditingPassId] = useState(null);
